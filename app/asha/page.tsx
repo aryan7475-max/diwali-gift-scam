@@ -22,8 +22,17 @@ const CHECKS: Check[] = [
   { key: "convulsions", label: { en: "Fits / convulsions", hi: "दौरे / झटके" }, danger: true },
   { key: "lethargic", label: { en: "Unusually drowsy / unconscious", hi: "बहुत सुस्त / बेहोश" }, danger: true },
   { key: "breathlessAtRest", label: { en: "Breathless at rest", hi: "आराम में सांस फूलना" }, danger: true },
+  { key: "chestPain", label: { en: "Chest pain", hi: "सीने में दर्द" }, danger: true, adultOnly: true },
+  { key: "chestPainSweating", label: { en: "Chest pain + sweating", hi: "दर्द + पसीना" }, danger: true, adultOnly: true },
+  { key: "strokeSigns", label: { en: "Face droop / weak arm / slurred speech", hi: "चेहरा टेढ़ा / हाथ कमज़ोर / बोली लड़खड़ाना" }, danger: true, adultOnly: true },
+  { key: "severeHeadache", label: { en: "Sudden worst headache", hi: "अचानक तेज़ सिरदर्द" }, danger: true },
   { key: "severeBleeding", label: { en: "Heavy bleeding", hi: "बहुत खून" }, danger: true, adultOnly: true },
+  { key: "abdominalPainSevere", label: { en: "Severe belly pain", hi: "पेट में तेज़ दर्द" }, danger: true, adultOnly: true },
+  { key: "injuryTrauma", label: { en: "Injury today", hi: "आज चोट" }, danger: true, adultOnly: true },
+  { key: "dogBite", label: { en: "Animal bite", hi: "जानवर ने काटा" }, danger: true, adultOnly: true },
+  { key: "suicideRisk", label: { en: "Self-harm thoughts", hi: "खुद को नुकसान के विचार" }, danger: true, adultOnly: true },
   { key: "fever", label: { en: "Fever", hi: "बुखार" }, danger: false },
+  { key: "feverDays", label: { en: "Fever 3+ days", hi: "3+ दिन बुखार" }, danger: false },
   { key: "cough", label: { en: "Cough", hi: "खांसी" }, danger: false },
   { key: "diarrhoea", label: { en: "Loose motions", hi: "दस्त" }, danger: false },
 ];
@@ -39,21 +48,28 @@ interface Queued {
 const DANGER_BY_AGE = (ageMonths: number) =>
   CHECKS.filter((check) => (ageMonths < 60 ? !check.adultOnly : !check.childOnly)).map((check) => check.key);
 
-function buildSlots(ageMonths: number, checked: SlotKey[]): Slots {
+function buildSlots(ageMonths: number, checked: SlotKey[], pregnant?: boolean): Slots {
   const slots: Slots = {};
-  // In form mode an unchecked box means the ASHA asked and it was absent.
+  // In form mode an unchecked box means the ASHA asked and it was absent, so the
+  // engine can reach a decided level instead of staying provisional.
   for (const check of CHECKS) {
+    if (check.key === "feverDays") continue;
     if (ageMonths < 60 && check.adultOnly) continue;
     if (ageMonths >= 60 && check.childOnly) continue;
     slots[check.key] = checked.includes(check.key);
   }
-  slots.complaint = checked.includes("chestPain" as SlotKey)
+  // "Pain + sweating" implies pain; the duration chip drives the fever pathways.
+  if (slots.chestPainSweating === true) slots.chestPain = true;
+  slots.feverDays = checked.includes("feverDays") ? 5 : 1;
+  // Pregnancy status changes which red flags exist at all, so it is never assumed.
+  if (pregnant !== undefined) slots.pregnant = pregnant;
+  slots.complaint = slots.chestPain === true
     ? "chest_pain"
-    : checked.includes("fever")
+    : slots.fever === true
       ? "fever"
-      : checked.includes("cough")
+      : slots.cough === true
         ? "cough"
-        : checked.includes("diarrhoea")
+        : slots.diarrhoea === true
           ? "diarrhoea"
           : "other";
   return slots;
@@ -69,6 +85,7 @@ export default function FieldModePage() {
   const [age, setAge] = useState("3");
   const [sex, setSex] = useState<Sex>("female");
   const [checked, setChecked] = useState<SlotKey[]>([]);
+  const [pregnant, setPregnant] = useState<boolean | undefined>(undefined);
   const [queue, setQueue] = useState<Queued[]>([]);
   const [online, setOnline] = useState(true);
   const [syncing, setSyncing] = useState(false);
@@ -77,6 +94,7 @@ export default function FieldModePage() {
 
   const ageMonths = Math.max(0, Math.round((Number(age) || 0) * 12));
   const dangerKeys = DANGER_BY_AGE(ageMonths);
+  const askPregnancy = sex === "female" && ageMonths >= 144 && ageMonths <= 600;
 
   useEffect(() => {
     setMounted(true);
@@ -110,7 +128,7 @@ export default function FieldModePage() {
       id: Math.random().toString(36).slice(2, 8),
       ageMonths,
       sex,
-      slots: buildSlots(ageMonths, checked),
+      slots: buildSlots(ageMonths, checked, askPregnancy ? pregnant : undefined),
       createdAt: Date.now(),
     };
     persist([item, ...queue]);
@@ -198,7 +216,10 @@ export default function FieldModePage() {
                     <button
                       key={option}
                       type="button"
-                      onClick={() => setSex(option)}
+                      onClick={() => {
+                        setSex(option);
+                        setPregnant(undefined);
+                      }}
                       className={`flex-1 px-2 py-2 text-xs font-semibold capitalize transition ${
                         sex === option ? "bg-brand text-white" : "bg-white text-ink/60 hover:bg-mist"
                       }`}
@@ -210,8 +231,33 @@ export default function FieldModePage() {
               </div>
             </div>
 
+            {askPregnancy ? (
+              <div className="mt-3">
+                <p className="text-[11px] font-semibold uppercase tracking-[0.1em] text-ink/40">Pregnant?</p>
+                <div className="mt-1 flex gap-2">
+                  {[
+                    { label: "Yes", value: true },
+                    { label: "No", value: false },
+                  ].map((option) => (
+                    <button
+                      key={option.label}
+                      type="button"
+                      onClick={() => setPregnant(option.value)}
+                      className={`rounded-full border px-3 py-1.5 text-[12px] font-medium transition ${
+                        pregnant === option.value
+                          ? "border-brand bg-brand-soft text-brand-dark"
+                          : "border-line bg-white text-ink/60 hover:border-brand/40"
+                      }`}
+                    >
+                      {option.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ) : null}
+
             <p className="mt-4 text-[11px] font-semibold uppercase tracking-[0.1em] text-ink/40">
-              Screening checklist
+              Screening checklist · {CHECKS.filter((check) => (ageMonths < 60 ? !check.adultOnly : !check.childOnly)).length} items
             </p>
             <p className="mt-0.5 text-[11px] text-ink/40">Tap what is present. Everything untapped is recorded as asked-and-absent.</p>
             <div className="mt-2 flex flex-wrap gap-2">
