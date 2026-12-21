@@ -1,0 +1,48 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  color-scheme: light;
+}
+
+body {
+  @apply bg-mist text-ink antialiased;
+}
+
+@layer components {
+  .card {
+    @apply rounded-2xl border border-line bg-white;
+  }
+  .card-pad {
+    @apply rounded-2xl border border-line bg-white p-5;
+  }
+  .label {
+    @apply text-[11px] font-semibold uppercase tracking-[0.14em] text-ink/45;
+  }
+  .chip {
+    @apply rounded-full border border-line bg-white px-4 py-2 text-sm font-medium text-ink transition
+      hover:border-brand/60 hover:bg-brand-soft focus:outline-none focus-visible:ring-2
+      focus-visible:ring-brand/40 disabled:cursor-not-allowed disabled:opacity-40;
+  }
+  .btn {
+    @apply inline-flex items-center justify-center gap-2 rounded-full bg-brand px-5 py-2.5 text-sm font-semibold
+      text-white transition hover:bg-brand-dark focus:outline-none focus-visible:ring-2
+      focus-visible:ring-brand/40 disabled:cursor-not-allowed disabled:opacity-50;
+  }
+  .btn-ghost {
+    @apply inline-flex items-center justify-center gap-2 rounded-full border border-line bg-white px-4 py-2
+      text-sm font-semibold text-ink transition hover:border-brand/50 hover:bg-brand-soft
+      focus:outline-none focus-visible:ring-2 focus-visible:ring-brand/40 disabled:opacity-40;
+  }
+  .field {
+    @apply w-full rounded-xl border border-line bg-white px-3 py-2.5 text-sm text-ink
+      focus:border-brand/60 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand/20;
+  }
+}
+
+@layer utilities {
+  .tabular {
+    font-variant-numeric: tabular-nums;
+  }
+}
